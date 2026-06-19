@@ -1,0 +1,29 @@
+[Unit]
+Description=Environment Monitor Server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# ===== 按需修改以下配置 =====
+User=ubuntu
+WorkingDirectory=/opt/env-monitor-server
+ExecStart=/usr/bin/python3 app.py
+# 如果使用虚拟环境，改为：
+# ExecStart=/opt/env-monitor-server/venv/bin/python3 app.py
+
+# 环境变量（按需取消注释）
+# Environment="MQTT_HOST=localhost"
+# Environment="MQTT_PORT=1883"
+# Environment="MQTT_USERNAME=your_username"
+# Environment="MQTT_PASSWORD=your_password"
+# Environment="API_PORT=5000"
+
+Restart=on-failure
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+# ==========================
+
+[Install]
+WantedBy=multi-user.target
