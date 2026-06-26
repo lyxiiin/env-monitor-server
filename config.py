@@ -9,7 +9,7 @@ MQTT_BROKER_PORT = int(os.getenv("MQTT_PORT", 1883))
 MQTT_USERNAME = os.getenv("MQTT_USERNAME", "")
 MQTT_PASSWORD = os.getenv("MQTT_PASSWORD", "")
 MQTT_CLIENT_ID = os.getenv("MQTT_CLIENT_ID", "env_monitor_server")
-MQTT_SUBSCRIBE_TOPIC = os.getenv("MQTT_SUBSCRIBE_TOPIC", "env/sensor/#")
+MQTT_SUBSCRIBE_TOPIC = os.getenv("MQTT_SUBSCRIBE_TOPIC", "env_monitor/+/data")
 MQTT_QOS = int(os.getenv("MQTT_QOS", 1))
 
 # ==================== 数据库配置 ====================

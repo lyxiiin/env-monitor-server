@@ -4,9 +4,11 @@ SQLite 数据库操作层
 import os
 import sqlite3
 from typing import Optional
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import config
+
+_CST = timezone(timedelta(hours=8))  # 北京时间 UTC+8
 
 _connection: Optional[sqlite3.Connection] = None
 
@@ -126,8 +128,8 @@ def _row_to_dict(row: sqlite3.Row) -> dict:
     d = dict(row)
     ts = d.get("timestamp", 0)
     if ts > 0:
-        dt = datetime.fromtimestamp(ts, tz=timezone.utc)
-        d["datetime"] = dt.isoformat()
+        dt = datetime.fromtimestamp(ts, tz=_CST)
+        d["datetime"] = dt.strftime("%Y-%m-%d %H:%M:%S")
     else:
         d["datetime"] = None
     return d
