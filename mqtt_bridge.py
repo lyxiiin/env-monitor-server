@@ -2,8 +2,10 @@
 MQTT 桥接服务
 订阅 Mosquitto 上的设备发布主题，解析 SDTP 帧并写入 SQLite
 """
+import json
 import logging
 import threading
+import time
 from typing import Optional
 
 import paho.mqtt.client as mqtt
@@ -16,6 +18,7 @@ logger = logging.getLogger(__name__)
 
 _client: Optional[mqtt.Client] = None
 _connected = False
+_response_cache: dict[str, dict] = {}  # request_id -> response dict
 
 
 def is_connected() -> bool:
@@ -30,6 +33,8 @@ def _on_connect(client, userdata, flags, rc):
         _connected = True
         client.subscribe(config.MQTT_SUBSCRIBE_TOPIC, config.MQTT_QOS)
         logger.info("已订阅主题: %s", config.MQTT_SUBSCRIBE_TOPIC)
+        client.subscribe(config.MQTT_RESPONSE_SUBSCRIBE_TOPIC, config.MQTT_QOS)
+        logger.info("已订阅主题: %s", config.MQTT_RESPONSE_SUBSCRIBE_TOPIC)
     else:
         logger.error("MQTT 连接失败，返回码: %d", rc)
 
@@ -44,7 +49,13 @@ def _on_disconnect(client, userdata, rc):
 
 
 def _on_message(client, userdata, msg: mqtt.MQTTMessage):
-    """收到 MQTT 消息：解析 SDTP hex -> 写入数据库"""
+    """收到 MQTT 消息：根据 topic 区分传感器数据与设备响应"""
+    # 设备响应消息（JSON 格式）
+    if "/response" in msg.topic:
+        _handle_device_response(msg)
+        return
+
+    # 传感器数据消息（SDTP hex 格式）
     try:
         hex_str = msg.payload.decode("utf-8", errors="ignore").strip()
         logger.debug("收到 MQTT 消息 [%s]: %s", msg.topic, hex_str[:64])
@@ -82,6 +93,47 @@ def _extract_device_id(topic: str) -> str:
     if len(parts) >= 3:
         return parts[2]
     return config.DEFAULT_DEVICE_ID
+
+
+def _handle_device_response(msg: mqtt.MQTTMessage):
+    """处理设备命令响应消息，存入响应缓存"""
+    try:
+        data = json.loads(msg.payload.decode("utf-8"))
+        req_id = data.get("id", "")
+        if req_id:
+            _response_cache[req_id] = data
+            logger.info("收到设备响应 [%s]: status=%s", req_id, data.get("status"))
+        else:
+            logger.warning("设备响应缺少 id 字段: %s", msg.topic)
+    except Exception:
+        logger.exception("解析设备响应失败 [%s]", msg.topic)
+
+
+def publish_command(device_id: str, cmd: str, request_id: str,
+                    params: dict | None = None) -> bool:
+    """向指定设备发布下行命令到 env_monitor/{device_id}/command"""
+    if not _client or not _connected:
+        return False
+    topic = config.MQTT_COMMAND_TOPIC_TEMPLATE.format(device_id=device_id)
+    payload: dict = {"cmd": cmd, "id": request_id}
+    if params:
+        payload["params"] = params
+    result = _client.publish(topic, json.dumps(payload), qos=config.MQTT_QOS)
+    if result.rc == mqtt.MQTT_ERR_SUCCESS:
+        logger.info("命令已发布 [%s] -> %s: %s", request_id, topic, cmd)
+        return True
+    logger.warning("命令发布失败 [%s] rc=%d", request_id, result.rc)
+    return False
+
+
+def wait_for_response(request_id: str, timeout: float = 10.0) -> dict | None:
+    """轮询等待指定 request_id 的设备响应，超时返回 None"""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if request_id in _response_cache:
+            return _response_cache.pop(request_id)
+        time.sleep(0.1)
+    return None
 
 
 def start():

@@ -22,3 +22,14 @@ API_DEBUG = os.getenv("API_DEBUG", "false").lower() == "true"
 
 # ==================== 设备配置 ====================
 DEFAULT_DEVICE_ID = os.getenv("DEFAULT_DEVICE_ID", "env_monitor_01")
+
+# ==================== 下行命令配置 ====================
+MQTT_COMMAND_TOPIC_TEMPLATE = "env_monitor/{device_id}/command"
+MQTT_RESPONSE_SUBSCRIBE_TOPIC = "env_monitor/+/response"
+COMMAND_TIMEOUT_SEC = int(os.getenv("COMMAND_TIMEOUT", 10))
+
+VALID_COMMANDS = {"report_all", "report_sensor", "set_interval", "led_control"}
+VALID_LED_ACTIONS = {"on", "off", "color", "blink", "stop_blink", "brightness"}
+VALID_SENSORS = {"scd41", "sht40"}
+MIN_INTERVAL_SEC = 30
+MAX_INTERVAL_SEC = 3600
